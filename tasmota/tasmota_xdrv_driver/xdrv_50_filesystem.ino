@@ -129,12 +129,17 @@ void UfsInitOnce(void) {
 #endif  // ESP8266
 
 #ifdef ESP32
+#ifdef OPENLEPUS_HY_ZGCZ008
+  constexpr bool format_on_failure = false;
+#else
+  constexpr bool format_on_failure = true;
+#endif
   // try lfs first
   ffsp = &LittleFS;
- if (!LittleFS.begin(true, "") && !LittleFS.begin(true, "", 5, "fs_1")) {         // force empty mount point to make it the fallback FS
+ if (!LittleFS.begin(format_on_failure, "") && !LittleFS.begin(format_on_failure, "", 5, "fs_1")) {         // force empty mount point to make it the fallback FS
     // ffat is second
     ffsp = &FFat;
-   if (!FFat.begin(true, "")) {
+   if (!FFat.begin(format_on_failure, "")) {
       ffsp = nullptr;
       return;
     }

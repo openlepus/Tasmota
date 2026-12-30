@@ -419,7 +419,14 @@ LList<char*> backlog;                       // Command backlog implemented with 
 #include "esp_private/esp_gpio_reserve.h"
 #endif  // ESP32
 
+#ifdef OPENLEPUS_HY_ZGCZ008
+#include "c2_return.h"
+#include "c2_fast.h"
+#endif
 void setup(void) {
+#ifdef OPENLEPUS_HY_ZGCZ008
+  c2trial::state = c2trial::prepare();
+#endif
 #ifdef ESP32
 #ifdef CONFIG_IDF_TARGET_ESP32
 

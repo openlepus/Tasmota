@@ -24,7 +24,7 @@ def bin_map_copy(source, target, env):
                         SAFEBOOT_SIZE
                     )
                 )
-        if("safeboot" not in firmware_name):
+        if "safeboot" not in firmware_name and env["PIOENV"] != "tasmota32c2-hy-zgcz008":
             factory_tmp = pathlib.Path(firsttarget).with_suffix("")
             factory = os.path.normpath(str(factory_tmp.with_suffix(factory_tmp.suffix + ".factory.bin")))
             one_bin_tmp = pathlib.Path(bin_file).with_suffix("")
@@ -41,7 +41,7 @@ def bin_map_copy(source, target, env):
     if env["PIOPLATFORM"] == "espressif32":
         # the map file is needed later for firmware-metrics.py
         shutil.copy(os.path.normpath(str(tasmotapiolib.get_source_map_path(env))), map_file)
-        if("safeboot" not in firmware_name):
+        if "safeboot" not in firmware_name and env["PIOENV"] != "tasmota32c2-hy-zgcz008":
             shutil.copy(factory, one_bin_file)
     else:
         map_firm = os.path.normpath(join(env.subst("$BUILD_DIR"), "firmware.map"))

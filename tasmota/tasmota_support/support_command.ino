@@ -17,12 +17,50 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#ifdef OPENLEPUS_HY_ZGCZ008
+#include <esp_flash.h>
+#include <spi_flash_mmap.h>
+
+// Compare indirect reads with the mapped table. Never change the shared driver.
+static int C2Matches(bool fast_mode, const uint8_t *mapped) {
+  esp_flash_t copy = *esp_flash_default_chip;
+  if (fast_mode) copy.read_mode = SPI_FLASH_FASTRD;
+  alignas(4) uint8_t buf[32];
+  for (unsigned pass = 0; pass < 2; ++pass) {
+    for (unsigned off = 0; off <= 160; off += 4) {
+      if (esp_flash_read(&copy, buf, 0x8000 + off, sizeof(buf)) != ESP_OK) return -1;
+      if (memcmp(buf, mapped + off, sizeof(buf))) return 0;
+    }
+  }
+  return 1;
+}
+void CmndC2Probe(void) {
+  const void *base = nullptr;
+  spi_flash_mmap_handle_t handle;
+  if (!esp_flash_default_chip ||
+      spi_flash_mmap(0, 0x9000, SPI_FLASH_MMAP_DATA, &base, &handle) != ESP_OK) {
+    Response_P(PSTR("{\"C2Probe\":{\"Map\":false}}"));
+    return;
+  }
+  const uint8_t *table = static_cast<const uint8_t *>(base) + 0x8000;
+  int magic = table[0] == 0xaa && table[1] == 0x50;
+  int normal = C2Matches(false, table);
+  int fast = C2Matches(true, table);
+  spi_flash_munmap(handle);
+  if (magic && fast==1 && XdrvMailbox.data_len==3 && XdrvMailbox.payload==161) c2trial::confirm();
+  Response_P(PSTR("{\"C2Probe\":{\"Magic\":%d,\"Default\":%d,\"FastRead\":%d,\"ReturnState\":%d}}"), magic, normal, fast, int(c2trial::state));
+}
+#endif
+
 const char kTasmotaCommands[] PROGMEM = "|"  // No prefix
   // SetOptions synonyms
   D_SO_WIFINOSLEEP "|"
   // Other commands
   D_CMND_UPGRADE "|" D_CMND_UPLOAD "|" D_CMND_OTAURL "|" D_CMND_SERIALLOG "|" D_CMND_RESTART "|"
 #ifndef FIRMWARE_MINIMAL
+#ifdef OPENLEPUS_HY_ZGCZ008
+  "C2Probe|"
+#endif
   D_CMND_BACKLOG "|" D_CMND_DELAY "|" D_CMND_POWER "|" D_CMND_POWERLOCK "|" D_CMND_TIMEDPOWER "|" D_CMND_STATUS "|" D_CMND_STATE "|" D_CMND_SLEEP "|"
   D_CMND_POWERONSTATE "|" D_CMND_PULSETIME "|" D_CMND_BLINKTIME "|" D_CMND_BLINKCOUNT "|" D_CMND_STATETEXT "|" D_CMND_SAVEDATA "|"
   D_CMND_SO "|" D_CMND_SETOPTION "|" D_CMND_VRELAY "|" D_CMND_TEMPERATURE_RESOLUTION "|" D_CMND_HUMIDITY_RESOLUTION "|" D_CMND_PRESSURE_RESOLUTION "|" D_CMND_POWER_RESOLUTION "|"
@@ -75,6 +113,9 @@ SO_SYNONYMS(kTasmotaSynonyms,
 void (* const TasmotaCommand[])(void) PROGMEM = {
   &CmndUpgrade, &CmndUpgrade, &CmndOtaUrl, &CmndSeriallog, &CmndRestart,
 #ifndef FIRMWARE_MINIMAL
+#ifdef OPENLEPUS_HY_ZGCZ008
+  &CmndC2Probe,
+#endif
   &CmndBacklog, &CmndDelay, &CmndPower, &CmndPowerLock, &CmndTimedPower, &CmndStatus, &CmndState, &CmndSleep,
   &CmndPowerOnState, &CmndPulsetime, &CmndBlinktime, &CmndBlinkcount, &CmndStateText, &CmndSavedata,
   &CmndSetoption, &CmndSetoption, &CmndVRelay, &CmndTemperatureResolution, &CmndHumidityResolution, &CmndPressureResolution, &CmndPowerResolution,

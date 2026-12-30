@@ -417,4 +417,5 @@ def esp32_create_combined_bin(source, target, env):
 
 silent_action = env.Action(esp32_create_combined_bin)
 silent_action.strfunction = lambda target, source, env: '' # hack to silence scons command output
-env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", silent_action)
+if env["PIOENV"] != "tasmota32c2-hy-zgcz008":
+    env.AddPostAction("$BUILD_DIR/${PROGNAME}.bin", silent_action)

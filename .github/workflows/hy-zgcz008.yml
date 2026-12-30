@@ -1,0 +1,75 @@
+name: HY-ZGCZ008 firmware
+on:
+  push:
+    branches: [openlepus/hy-zgcz008]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful build run ID for this revision
+        required: true
+      sha256:
+        description: SHA-256 of the independently built application
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: HY-ZGCZ008-v16.1.0-fast-r1.bin
+  TAG: hy-zgcz008-v16.1.0-1
+
+jobs:
+  build:
+    if: github.event_name == 'push' && github.repository == 'openlepus/Tasmota'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python -m pip install pioarduino==6.2.2
+      - run: tools/openlepus/build.sh
+      - run: python tools/openlepus/check.py "/tmp/openlepus-c2/$IMAGE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app0
+          path: /tmp/openlepus-c2/${{ env.IMAGE }}
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/openlepus/hy-zgcz008' && github.repository == 'openlepus/Tasmota'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+      EXPECTED: ${{ inputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check build provenance and compare the independent digest
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .event == "push" and
+              .path == ".github/workflows/hy-zgcz008.yml" and .conclusion == "success"'
+          gh run download "$RUN_ID" -n app0 -D dist
+          python tools/openlepus/check.py "dist/$IMAGE"
+          cd dist
+          printf '%s  %s\n' "$EXPECTED" "$IMAGE" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish the verified app only
+        run: |
+          gh release create "$TAG" "dist/$IMAGE" --target "$GITHUB_SHA" \
+            --title "HYDIZI HY-ZGCZ008 batch 27 · Tasmota 16.1.0 Fast Read r1" \
+            --notes "下载 [$IMAGE]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$IMAGE)，断开负载后通过 Safeboot 上传。仅适用于 HY-ZGCZ008 第 27 批次、ESP32-C2 v2.0、4 MiB 的匹配分区布局。试运行检查通过后，须在启动后 270 秒内确认。未确认且计时器已启动时，300 秒后重启进入 Safeboot，不会自动还原原应用。只有一个应用槽，建议离线备份设置和原应用，跳过备份可能无法恢复。参见[安装说明]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/tools/openlepus/install.md)。
+
+          SHA-256  \`$EXPECTED\`
+
+          [构建与校验记录]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) · **此发布镜像尚未上机复测。**"

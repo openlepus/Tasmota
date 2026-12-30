@@ -267,11 +267,12 @@ uint32_t EspRunningFactoryPartition(void) {
   return 0;
 }
 
-void EspPrepRestartToSafeBoot(void) {
+bool EspPrepRestartToSafeBoot(void) {
   const esp_partition_t *otadata_partition = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, NULL);
   if (otadata_partition) {
-    esp_partition_erase_range(otadata_partition, 0, SPI_FLASH_SEC_SIZE * 2);
+    return esp_partition_erase_range(otadata_partition, 0, SPI_FLASH_SEC_SIZE * 2) == ESP_OK;
   }
+  return false;
 }
 
 bool EspPrepSwitchPartition(uint32_t state) {
